@@ -20,6 +20,13 @@ function syncPanel() {
   for (const seg of document.querySelectorAll('#settings-panel .seg[data-setting]'))
     for (const b of seg.children) b.classList.toggle('on', String(s[seg.dataset.setting]) === b.dataset.value)
   $('#font-size-val').textContent = `${s.fontSize}%`
+  $('#warmth-row').hidden = s.einkActive
+  $('#dim-row').hidden = s.einkActive
+  $('#eink-hint').textContent = s.einkActive
+    ? 'On: no animations, crisp black and white, bigger tap areas. Use the device\'s own front light.'
+    : s.eink === 'auto'
+      ? (S.einkAutoDetected() ? 'E Ink screen detected.' : 'No E Ink screen detected on this device.')
+      : 'Off.'
   $('#warmth').value = s.warmth
   $('#warmth-val').textContent = s.warmth ? `${s.warmth}%` : 'Off'
   $('#dim').value = s.dim

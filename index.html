@@ -146,12 +146,21 @@
       <button data-value="night" title="Dim amber text on black: least light, least blue">Night</button>
     </div>
   </div>
-  <div class="setting">
+  <div class="setting" id="eink-row">
+    <label>E Ink screen</label>
+    <div class="seg" data-setting="eink">
+      <button data-value="auto">Auto</button>
+      <button data-value="on">On</button>
+      <button data-value="off">Off</button>
+    </div>
+    <p class="hint" id="eink-hint"></p>
+  </div>
+  <div class="setting" id="warmth-row">
     <label for="warmth">Warm light <span id="warmth-val" class="val"></span></label>
     <input id="warmth" type="range" min="0" max="100" step="5" class="warm-range">
     <p class="hint">Filters out blue light, like Night Light. Use it before bed.</p>
   </div>
-  <div class="setting">
+  <div class="setting" id="dim-row">
     <label for="dim">Dim <span id="dim-val" class="val"></span></label>
     <input id="dim" type="range" min="0" max="80" step="5">
     <p class="hint">Goes darker than your screen's lowest brightness.</p>

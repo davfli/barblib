@@ -265,8 +265,9 @@ export function initReader({ onClose }) {
   const onTap = x => {
     const r = stage.getBoundingClientRect()
     const rel = (x - r.left) / r.width
-    if (rel < 0.3) current?.session?.prev()
-    else if (rel > 0.7) current?.session?.next()
+    const side = S.einkActive() ? 0.4 : 0.3   // E Ink: bigger page-turn areas
+    if (rel < side) current?.session?.prev()
+    else if (rel > 1 - side) current?.session?.next()
     else $('#reader').classList.toggle('immersive')
   }
   stage.addEventListener('stage-tap', e => onTap(e.detail.x))

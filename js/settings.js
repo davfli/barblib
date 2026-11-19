@@ -15,6 +15,7 @@ const DEFAULTS = {
   flow: 'paginated',
   fit: 'contain',
   wakeLock: false,
+  eink: 'auto',           // auto | on | off  (E Ink screen mode)
   mode: 'day',            // day | bedtime
   profiles: {
     day: { theme: 'light', warmth: 0, dim: 0 },
@@ -46,8 +47,24 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(settings)) } catch { /* private mode */ }
 }
 
+// ---------------- E Ink ----------------
+// Known E Ink readers (device model from the browser), or a browser that reports
+// a slow-refreshing screen. "Auto" uses this; "On"/"Off" override it.
+const EINK_MODELS = /musnap|neo ?2 ?c|neo ?c\b|boox|onyx|bigme|meebook|inkpalm|moaan|pocketbook|likebook|hisense ?a\d|cognita|bemi/i
+let einkDetected = (() => {
+  try { if (matchMedia('(update: slow)').matches) return true } catch { /* old browser */ }
+  return EINK_MODELS.test(navigator.userAgent)
+})()
+// modern Chrome hides the device model in the user agent; ask for it separately
+navigator.userAgentData?.getHighEntropyValues?.(['model']).then(v => {
+  if (!einkDetected && EINK_MODELS.test(v?.model || '')) { einkDetected = true; apply() }
+}).catch(() => {})
+
+export const einkAutoDetected = () => einkDetected
+export const einkActive = () => settings.eink === 'on' || (settings.eink === 'auto' && einkDetected)
+
 /** Flat view of the settings handlers use: profile values merged in. */
-export const effective = () => ({ ...settings, ...settings.profiles[settings.mode] })
+export const effective = () => ({ ...settings, ...settings.profiles[settings.mode], einkActive: einkActive() })
 export const profile = () => settings.profiles[settings.mode]
 
 export function set(key, value) {
@@ -80,7 +97,8 @@ function tickSchedule() {
 const THEME_BG = { light: '#fffdf8', sepia: '#f4ead5', dark: '#1f1e1b', night: '#000000' }
 
 function applyFilters() {
-  const { warmth, dim } = profile()
+  // E Ink: the device has its own front light; colour filters only turn the page grey
+  const { warmth, dim } = einkActive() ? { warmth: 0, dim: 0 } : profile()
   const w = warmth / 100
   // multiply-blend: cuts blue (and some green) light, like Night Light on Windows
   const warm = document.getElementById('warm-filter')
@@ -93,6 +111,7 @@ export function apply() {
   const theme = profile().theme
   document.documentElement.dataset.theme = theme
   document.documentElement.dataset.mode = settings.mode
+  document.documentElement.classList.toggle('eink', einkActive())
   document.querySelector('meta[name=theme-color]').content = THEME_BG[theme] ?? THEME_BG.light
   applyFilters()
   updateWakeLock()

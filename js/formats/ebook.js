@@ -65,8 +65,15 @@ function createOverscroll(view) {
   }
 }
 
-const bookCSS = ({ theme, fontSize, font, lineHeight, justify }) => {
-  const p = PALETTES[theme] ?? PALETTES.light
+const EINK = {
+  light: { bg: '#ffffff', fg: '#000000', link: '#000000' },
+  dark: { bg: '#000000', fg: '#ffffff', link: '#ffffff' },
+}
+
+const bookCSS = ({ theme, fontSize, font, lineHeight, justify, einkActive }) => {
+  const p = einkActive
+    ? EINK[theme === 'dark' || theme === 'night' ? 'dark' : 'light']
+    : PALETTES[theme] ?? PALETTES.light
   const family = FONTS[font]
   return `
     html { color-scheme: ${theme === 'dark' || theme === 'night' ? 'dark' : 'light'}; }
@@ -79,8 +86,9 @@ const bookCSS = ({ theme, fontSize, font, lineHeight, justify }) => {
     p { text-align: ${justify ? 'justify' : 'start'}; hyphens: ${justify ? 'auto' : 'manual'}; -webkit-hyphens: ${justify ? 'auto' : 'manual'}; }
     pre { white-space: pre-wrap !important; }
     img, svg, video { max-width: 100%; }
-    ${theme === 'dark' ? 'img { filter: brightness(.88); }' : ''}
-    ${theme === 'night' ? 'img { filter: brightness(.6) sepia(.4); }' : ''}
+    ${!einkActive && theme === 'dark' ? 'img { filter: brightness(.88); }' : ''}
+    ${!einkActive && theme === 'night' ? 'img { filter: brightness(.6) sepia(.4); }' : ''}
+    ${einkActive ? 'a:any-link { text-decoration: underline !important; } * { text-shadow: none !important; }' : ''}
   `
 }
 
@@ -165,7 +173,9 @@ export default {
           view.renderer.setAttribute('gap', s.width === 'wide' ? '4%' : '6%')
         }
         container.classList.remove(...filterClasses)
-        if (fixed && isPDF && s.theme !== 'light') container.classList.add(`pdf-${s.theme}`)
+        // E Ink: no sepia/amber tints on PDFs, just plain or inverted
+        const pdfTheme = s.einkActive ? (s.theme === 'dark' || s.theme === 'night' ? 'dark' : 'light') : s.theme
+        if (fixed && isPDF && pdfTheme !== 'light') container.classList.add(`pdf-${pdfTheme}`)
       },
       destroy() {
         view.close?.()

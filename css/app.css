@@ -488,3 +488,35 @@ body.notes-window { margin: 0; overflow: hidden; background: var(--surface); }
   padding: 3px 10px 3px 7px; font-size: 12px; cursor: pointer; }
 .link-chip svg { width: 13px; height: 13px; color: var(--accent); flex: none; }
 .link-chip:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+
+/* ================= E Ink mode ================= */
+/* every animation frame is a slow E Ink refresh + ghosting: switch them all off */
+html.eink *, html.eink *::before, html.eink *::after {
+  transition: none !important; animation: none !important; scroll-behavior: auto !important;
+}
+html.eink[data-theme="light"], html.eink[data-theme="sepia"] {
+  --bg: #fff; --surface: #fff; --surface-2: #ececec; --fg: #000; --muted: #333; --line: #8a8a8a;
+  --accent: #000; --accent-fg: #fff; --page-bg: #fff; --page-fg: #000; --link: #000;
+  color-scheme: light;
+}
+html.eink[data-theme="dark"], html.eink[data-theme="night"] {
+  --bg: #000; --surface: #000; --surface-2: #222; --fg: #fff; --muted: #ccc; --line: #777;
+  --accent: #fff; --accent-fg: #000; --page-bg: #000; --page-fg: #fff; --link: #fff;
+  color-scheme: dark;
+}
+html.eink { --shadow: none; }
+html.eink .filter { display: none; }
+html.eink .icon-btn { width: 46px; height: 46px; }
+html.eink .icon-btn svg { width: 22px; height: 22px; stroke-width: 2.2; }
+html.eink .bar { border-color: var(--fg); }
+html.eink .cover, html.eink .folder-art { box-shadow: none; border: 1.5px solid var(--fg); }
+html.eink .cover.placeholder { background: var(--surface) !important; color: var(--fg); }
+html.eink .book:hover .cover, html.eink .folder-item:hover .folder-art { transform: none; }
+html.eink .drawer, html.eink .popover, html.eink .menu, html.eink .notes, html.eink .dialog, html.eink .update-bar {
+  box-shadow: none; border: 2px solid var(--fg);
+}
+html.eink .scrim { background: rgb(0 0 0 / .15); }
+html.eink .seg button.on { background: var(--fg); color: var(--bg); box-shadow: none; }
+html.eink .book-progress > div, html.eink #progress { accent-color: var(--fg); }
+html.eink .link-chip, html.eink .chip { border-color: var(--fg); background: var(--surface); }
+html.eink .toast { border: 2px solid var(--bg); }
