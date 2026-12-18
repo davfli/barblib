@@ -195,6 +195,11 @@ export const uploadJSON = (obj, { name, parentId, fileId }) => upload({
   blob: new Blob([JSON.stringify(obj)], { type: 'application/json' }), name, parentId, fileId, mimeType: 'application/json',
 })
 
+/** Takes a file back out of Drive's trash (a restored book). */
+export const untrash = id => request(`${API}/files/${id}?fields=id`, {
+  method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: false }),
+}).catch(e => { if (!/404/.test(e.message)) throw e })
+
 /** Moves to Drive's trash (recoverable for 30 days), not a permanent delete. */
 export const trash = id => request(`${API}/files/${id}?fields=id`, {
   method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }),

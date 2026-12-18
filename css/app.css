@@ -390,6 +390,32 @@ header.bar { padding-top: max(8px, env(safe-area-inset-top)); }
 .check { display: flex !important; align-items: center; gap: 8px; text-transform: none !important; letter-spacing: 0 !important;
   font-size: 14px !important; font-weight: 500 !important; color: var(--fg) !important; cursor: pointer; margin: 0 !important; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+#bionic-strength { margin-top: 8px; }
+
+/* sync history (cloud button) */
+.sync-panel { width: min(400px, calc(100vw - 20px)); }
+.sync-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.sync-title { font-weight: 650; }
+.sync-sub { font-size: 12px; margin-top: 2px; }
+.sync-history { display: flex; flex-direction: column; gap: 12px; }
+.sync-empty { font-size: 13px; margin: 0; }
+.sync-entry { border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.sync-entry-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between;
+  font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.sync-all { display: inline-flex; gap: 4px; }
+.sync-all .btn { padding: 3px 8px; font-size: 12px; }
+.sync-entry ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sync-item-title { font-size: 13px; margin-bottom: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.side-pill { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); border-radius: 9px; padding: 6px 8px; font: inherit; min-width: 0; }
+.side-pill:hover { border-color: var(--accent); }
+.side-pill.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); cursor: default; }
+.side-pill.on .side-name::after { content: ' · now'; color: var(--accent); }
+.side-name { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.side-val { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-time { font-size: 11px; color: var(--muted); }
+html.eink .side-pill.on { background: transparent; border-width: 2px; }
 .sched-times { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .sched-times input { flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
 .sched-times.disabled { opacity: .45; pointer-events: none; }

@@ -130,6 +130,42 @@ export async function removeBook(id) {
   changed({ type: 'book', id, deleted: true })
 }
 
+/**
+ * Sync history: bring back a book that was deleted (on this or another device),
+ * as it was then. Its cloud files come back out of Drive's trash on the next sync.
+ */
+export async function restoreBook(snapshot) {
+  // must be newer than the deletion (another device's clock may run ahead)
+  const now = Math.max(Date.now(), ((await getTombstones())[`book:${snapshot.id}`] || 0) + 1)
+  const existing = await getBook(snapshot.id)
+  const book = {
+    progress: 0, position: null, folderId: null, bookmarks: [], notes: '',
+    ...existing, ...snapshot,
+    local: existing?.local ?? false, cover: existing?.cover ?? null, openedAt: existing?.openedAt ?? now, needsMeta: false,
+    metaAt: now, positionAt: now, bookmarksAt: now, notesAt: now,
+  }
+  await tx('books', 'readwrite', s => s.put(book))
+  await clearTombstone(`book:${snapshot.id}`)
+  const ids = [...(book.files ?? []).map(f => f.driveId), book.coverId].filter(Boolean)
+  if (ids.length) {
+    const q = (await getKV('trashQueue')) ?? []
+    await setKV('trashQueue', q.filter(x => !ids.includes(x)))
+    const u = (await getKV('untrashQueue')) ?? []
+    await setKV('untrashQueue', [...new Set([...u, ...ids])])
+  }
+  changed({ type: 'book', id: snapshot.id })
+}
+
+/** Sync history: put a folder back (name and place), as the newest change. */
+export async function restoreFolder(snapshot) {
+  const now = Math.max(Date.now(), ((await getTombstones())[`folder:${snapshot.id}`] || 0) + 1)
+  const existing = (await listFolders()).find(f => f.id === snapshot.id)
+  await tx('folders', 'readwrite', s => s.put({ createdAt: snapshot.at || now, ...existing,
+    id: snapshot.id, name: snapshot.name, parentId: snapshot.parentId ?? null, at: now }))
+  await clearTombstone(`folder:${snapshot.id}`)
+  changed({ type: 'folder', id: snapshot.id })
+}
+
 /** Frees space on this device; the cloud copy stays. */
 export async function removeDownload(id) {
   await tx(['books', 'files'], 'readwrite', (b, f) => {

@@ -1,5 +1,6 @@
 // EPUB, PDF, Kindle (MOBI / AZW / AZW3), FB2, CBZ — rendered by foliate-js.
 import { extOf, startsWith } from '../util.js'
+import * as bionic from '../bionic.js'
 
 const EXT = ['epub', 'pdf', 'mobi', 'azw', 'azw3', 'prc', 'fb2', 'fbz', 'fb2.zip', 'cbz']
 
@@ -85,6 +86,8 @@ const bookCSS = ({ theme, fontSize, font, lineHeight, justify, einkActive }) => 
     p, li, blockquote, dd, div { line-height: ${lineHeight} !important; }
     p { text-align: ${justify ? 'justify' : 'start'}; hyphens: ${justify ? 'auto' : 'manual'}; -webkit-hyphens: ${justify ? 'auto' : 'manual'}; }
     pre { white-space: pre-wrap !important; }
+    b[data-bl] { font-weight: 700 !important; font-style: inherit; }
+    h1 b[data-bl], h2 b[data-bl], h3 b[data-bl], strong b[data-bl], b b[data-bl] { font-weight: 900 !important; }
     img, svg, video { max-width: 100%; }
     ${!einkActive && theme === 'dark' ? 'img { filter: brightness(.88); }' : ''}
     ${!einkActive && theme === 'night' ? 'img { filter: brightness(.6) sepia(.4); }' : ''}
@@ -166,7 +169,15 @@ export default {
         return ''
       },
       applySettings(s) {
+        session._bionic = !fixed && !!s.bionic
+        session._bionicStrength = s.bionicStrength || 'normal'
+        const here = session._cfi
+        let reflowed = false
+        for (const { doc } of view.renderer.getContents?.() ?? [])
+          if (doc && bionic.sync(doc, session._bionic, session._bionicStrength)) reflowed = true
         view.renderer.setStyles?.(bookCSS(s))
+        // the text got wider/narrower: go back to the same spot
+        if (reflowed && here) setTimeout(() => { if (view.isConnected) view.goTo(here).catch(() => {}) }, 150)
         if (!fixed) {
           view.renderer.setAttribute('flow', s.flow)
           view.renderer.setAttribute('max-inline-size', WIDTHS[s.width] ?? WIDTHS.normal)
@@ -193,6 +204,7 @@ export default {
     view.addEventListener('relocate', ({ detail }) => {
       const { fraction = 0, tocItem, section, cfi, range } = detail
       session._href = tocItem?.href ?? null
+      session._cfi = cfi ?? null
       const label = fixed && section ? `${section.current + 1} / ${total}` : `${Math.round(fraction * 100)}%`
       let snippet = ''
       try { snippet = range?.toString().replace(/\s+/g, ' ').trim().slice(0, 90) ?? '' } catch { /* detached */ }
@@ -205,6 +217,8 @@ export default {
 
     // keyboard + tap zones inside the book's iframes
     view.addEventListener('load', ({ detail: { doc } }) => {
+      // runs before the chapter is laid out, so no reflow
+      if (session._bionic) bionic.sync(doc, true, session._bionicStrength)
       doc.addEventListener('keydown', e => {
         if (NAV_KEYS.has(e.key) && !e.target.closest?.('input, textarea, select, [contenteditable]')) e.preventDefault()
         container.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true }))

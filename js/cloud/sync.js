@@ -13,7 +13,8 @@
 // download when opened.
 import * as lib from '../library.js'
 import * as realDrive from './drive.js'
-import { merge, pickSyncFields, sameSnapshot } from './merge.js'
+import { merge, pickSyncFields, sameSnapshot, BOOK_GROUPS } from './merge.js'
+import * as history from './history.js'
 import { DRIVE_FOLDER } from '../config.js'
 
 let drive = realDrive
@@ -132,9 +133,10 @@ async function round() {
     catch (e) { if (/404/.test(e.message)) state.libraryId = null; else throw e }
   }
 
-  // 2. merge and apply here
+  // 2. merge and apply here, keeping what gets replaced in the sync history
   const local = await localSnapshot()
   let merged = merge(local, remote)
+  await logConflicts(local, remote, merged)
   await applyLocally(local, merged)
 
   // 3. upload books that are only on this device
@@ -178,8 +180,12 @@ async function round() {
     state.libraryId = r.id
   }
   await lib.silently(() => lib.setKV('tombstones', merged.deleted))
+  await lib.setKV(BASE_KEY, strip(merged))
 
-  // 6. move deleted books' files to Drive's trash
+  // 6. move deleted books' files to Drive's trash (and back, for restored books)
+  const back = (await lib.getKV('untrashQueue')) ?? []
+  for (const id of back) await drive.untrash(id)
+  if (back.length) await lib.setKV('untrashQueue', [])
   const queue = (await lib.getKV('trashQueue')) ?? []
   for (const id of queue) await drive.trash(id)
   if (queue.length) await lib.setKV('trashQueue', [])
@@ -189,6 +195,51 @@ async function round() {
 }
 
 const strip = s => ({ books: s.books ?? {}, folders: s.folders ?? {}, deleted: s.deleted ?? {}, general: s.general ?? {} })
+
+// ---------------- sync history ----------------
+const HISTORY_KEY = 'syncHistory'
+const BASE_KEY = 'syncBase'   // what device and cloud agreed on after the last sync
+
+export const getHistory = async () => (await lib.getKV(HISTORY_KEY)) ?? []
+
+async function logConflicts(local, remote, merged) {
+  // a device that has nothing yet is just catching up
+  if (!Object.keys(local.books).length && !Object.keys(local.folders).length && !local.general?.text) return
+  const items = history.conflicts(local, remote, merged, await lib.getKV(BASE_KEY))
+  if (!items.length) return
+  await lib.setKV(HISTORY_KEY, history.record(await getHistory(), items))
+  dispatchEvent(new CustomEvent('sync-history'))
+}
+
+/** This device's library as the sync engine sees it (for showing which side is current). */
+export const snapshot = localSnapshot
+
+/** Switch one history item to its 'device' or 'cloud' side. It becomes the newest change and syncs. */
+export async function restoreItem(item, side) {
+  const v = item[side]
+  if (item.kind === 'group') {
+    const book = await lib.getBook(item.id)
+    if (!book) throw new Error(`"${item.title}" is no longer in your library`)
+    const changes = {}
+    for (const f of BOOK_GROUPS[item.group]) if (v?.[f] !== undefined) changes[f] = v[f]
+    await lib.updateBook(item.id, changes)
+    // newest change of this group, even against a device whose clock runs ahead
+    const g = item.group
+    const at = Math.max(Date.now(), (book[g] || 0) + 1, (item.device?.[g] || 0) + 1, (item.cloud?.[g] || 0) + 1)
+    await lib.touchBook(item.id, { [g]: at })
+  } else if (item.kind === 'book') {
+    if (v) await lib.restoreBook(v)
+    else if (await lib.getBook(item.id)) await lib.removeBook(item.id)
+  } else if (item.kind === 'folder') {
+    if (v) await lib.restoreFolder(v)
+    else await lib.deleteFolder(item.id)
+  } else if (item.kind === 'general') {
+    await lib.setGeneralNotes(v?.text ?? '')
+  }
+  dispatchEvent(new CustomEvent('library-synced'))
+  dispatchEvent(new CustomEvent('sync-history'))
+  requestSync(300)
+}
 
 async function applyLocally(local, merged) {
   let touched = false

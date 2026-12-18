@@ -196,6 +196,15 @@
       <input id="line-height" type="range" min="1.1" max="2.4" step="0.1">
     </div>
     <div class="setting" data-needs="typography">
+      <label class="check"><input id="bionic" type="checkbox"> Bionic reading</label>
+      <div id="bionic-strength" class="seg" data-setting="bionicStrength">
+        <button data-value="light" title="Bold about a third of each word">Light</button>
+        <button data-value="normal" title="Bold about half of each word">Normal</button>
+        <button data-value="strong" title="Bold most of each word">Strong</button>
+      </div>
+      <p class="hint">Bolds the start of each word so your eyes glide along the line.</p>
+    </div>
+    <div class="setting" data-needs="typography">
       <label>Line width</label>
       <div class="seg" data-setting="width">
         <button data-value="narrow">Narrow</button>
@@ -225,6 +234,7 @@
 
   <div class="setting row-actions">
     <label class="check" id="wake-row"><input id="wake-lock" type="checkbox"> Keep screen on while reading</label>
+    <label class="check" id="autofs-row" title="Hides the browser or app bar at the top while a book is open"><input id="auto-fullscreen" type="checkbox"> Fullscreen while reading</label>
     <button id="fullscreen-btn" class="btn small">Fullscreen (F)</button>
   </div>
 
@@ -248,6 +258,21 @@
     <span>barbLib <b id="app-version"></b></span>
     <button id="check-update" class="btn small">Check for updates</button>
   </div>
+</div>
+<!-- ============ Cloud: status + sync history ============ -->
+<div id="sync-panel" class="popover sync-panel" aria-label="Cloud sync">
+  <div class="sync-head">
+    <div>
+      <div class="sync-title">Cloud sync</div>
+      <div id="sync-panel-status" class="muted sync-sub"></div>
+    </div>
+    <button id="sync-panel-now" class="btn small primary">Sync now</button>
+  </div>
+  <div class="setting">
+    <label>Recent syncs</label>
+    <p class="hint">When a sync replaces something, both versions are kept here. Tap the other one to switch back.</p>
+  </div>
+  <div id="sync-history" class="sync-history"></div>
 </div>
 <div id="update-bar" class="update-bar" hidden>
   <span>A new version of barbLib is ready <b id="update-version"></b></span>

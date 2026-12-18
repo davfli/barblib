@@ -7,6 +7,9 @@ import { toast, confirmDialog } from './ui.js'
 import * as sync from './cloud/sync.js'
 import * as drive from './cloud/drive.js'
 import { VERSION } from './version.js'
+import { el } from './util.js'
+import { currentSide } from './cloud/history.js'
+import { listFolders } from './library.js'
 
 const $ = s => document.querySelector(s)
 
@@ -34,8 +37,12 @@ function syncPanel() {
   $('#line-height').value = s.lineHeight
   $('#line-height-val').textContent = s.lineHeight.toFixed(1)
   $('#justify').checked = s.justify
+  $('#bionic').checked = s.bionic
+  $('#bionic-strength').style.display = s.bionic ? '' : 'none'
   $('#wake-lock').checked = s.wakeLock
   $('#wake-row').hidden = !S.wakeLockSupported
+  $('#auto-fullscreen').checked = s.autoFullscreen
+  $('#autofs-row').hidden = !document.fullscreenEnabled
   $('#sched-on').checked = s.schedule.on
   $('#sched-from').value = s.schedule.from
   $('#sched-to').value = s.schedule.to
@@ -63,7 +70,12 @@ function bindPanel() {
   $('#dim').oninput = e => S.set('dim', Number(e.target.value))
   $('#line-height').oninput = e => S.set('lineHeight', Number(e.target.value))
   $('#justify').onchange = e => S.set('justify', e.target.checked)
+  $('#bionic').onchange = e => S.set('bionic', e.target.checked)
   $('#wake-lock').onchange = e => S.set('wakeLock', e.target.checked)
+  $('#auto-fullscreen').onchange = e => {
+    S.set('autoFullscreen', e.target.checked)
+    reader.autoFullscreenChanged()   // takes effect right away when a book is open
+  }
   $('#sched-on').onchange = e => { S.set('schedule.on', e.target.checked); S.resetSchedule() }
   $('#sched-from').onchange = e => { S.set('schedule.from', e.target.value); S.resetSchedule() }
   $('#sched-to').onchange = e => { S.set('schedule.to', e.target.value); S.resetSchedule() }
@@ -102,7 +114,8 @@ function renderCloud(status = sync.getStatus(), state = sync.getState()) {
     offline: status.detail,
     error: `Sync problem: ${status.detail}. Tap to retry`,
   }
-  chip.title = titles[status.phase] ?? ''
+  chip.title = ['idle', 'syncing', 'offline', 'error'].includes(status.phase)
+    ? `${titles[status.phase]}\nClick for sync history` : titles[status.phase] ?? ''
   // make the next step obvious: a labelled button until connected / when sign-in expired
   const label = status.phase === 'off' && configured ? 'Connect' : status.phase === 'auth' ? 'Reconnect' : ''
   chip.classList.toggle('labeled', !!label)
@@ -122,6 +135,90 @@ function renderCloud(status = sync.getStatus(), state = sync.getState()) {
     ? 'Not set up yet. barbLib needs a Google client ID once.'
     : !connected ? 'Keep your books, positions, bookmarks and notes in your own Google Drive, and read on any device.'
     : `${titles[status.phase]}`
+  $('#sync-panel-status').textContent = titles[status.phase] ?? ''
+  $('#sync-panel-now').disabled = status.phase === 'syncing'
+}
+
+// ---------------- sync history ----------------
+const GROUP_NAMES = { positionAt: 'Reading position', bookmarksAt: 'Bookmarks', notesAt: 'Notes', metaAt: 'Title & folder' }
+const timeFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const shortTime = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const snip = (t, n = 38) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return !t ? 'empty' : t.length > n ? `${t.slice(0, n)}…` : t }
+
+/** One side of an item, in words. */
+function describe(item, v, folders) {
+  if (item.kind === 'book') return v ? 'In library' : 'Deleted'
+  if (item.kind === 'folder') return v ? `"${v.name}"` : 'Deleted'
+  if (item.kind === 'general') return snip(v?.text)
+  if (!v) return '—'
+  switch (item.group) {
+    case 'positionAt': return `${Math.round((v.progress || 0) * 100)}%`
+    case 'bookmarksAt': { const n = v.bookmarks?.length ?? 0; return n === 1 ? '1 bookmark' : `${n} bookmarks` }
+    case 'notesAt': return snip(v.notes)
+    case 'metaAt': {
+      const folder = v.folderId ? folders.get(v.folderId)?.name ?? 'a folder' : 'Library'
+      return `${snip(v.title, 24)} · in ${folder}`
+    }
+  }
+  return ''
+}
+const changedAt = (item, v) => {
+  const t = item.kind === 'group' ? v?.[item.group] : item.kind === 'general' ? v?.at : item.kind === 'folder' ? v?.at : null
+  return t ? shortTime.format(t) : ''
+}
+
+let historyBusy = false
+async function renderHistory() {
+  const box = $('#sync-history')
+  if (!box || !$('#sync-panel').classList.contains('show')) return  // drawn when opened
+  const [entries, snap] = await Promise.all([sync.getHistory(), sync.snapshot()])
+  const folders = new Map((await listFolders()).map(f => [f.id, f]))
+  if (!entries.length) {
+    box.replaceChildren(el('p', { class: 'muted sync-empty' },
+      'Nothing replaced yet. When a sync overwrites a position, bookmarks, notes or a deletion, the version it replaced shows up here.'))
+    return
+  }
+  const choose = async (items, side) => {
+    if (historyBusy) return
+    historyBusy = true
+    try {
+      for (const it of items) {
+        await sync.restoreItem(it, side)
+        if (it.group === 'positionAt') reader.moveTo(it.id, it[side]?.position)
+      }
+      toast(items.length === 1 ? 'Switched. Syncing…' : `Switched ${items.length} items. Syncing…`, 2500)
+    } catch (e) { toast(e.message, 5000) } finally { historyBusy = false; renderHistory() }
+  }
+  box.replaceChildren(...entries.map(entry => {
+    const rows = entry.items.map(item => {
+      const cur = currentSide(item, snap)
+      const pill = side => el('button', {
+        class: `side-pill${cur === side ? ' on' : ''}`,
+        title: cur === side ? 'This is what your library shows now' : `Switch to the ${side === 'device' ? "version this device had" : "cloud's version"}`,
+        'aria-pressed': cur === side,
+        onclick: () => cur !== side && choose([item], side),
+      },
+      el('span', { class: 'side-name' }, side === 'device' ? 'This device' : 'Cloud'),
+      el('span', { class: 'side-val' }, describe(item, item[side], folders)),
+      el('span', { class: 'side-time' }, changedAt(item, item[side])))
+      return el('li', { class: 'sync-item' },
+        el('div', { class: 'sync-item-title' },
+          el('b', {}, item.kind === 'folder' ? `Folder ${item.title}` : item.title),
+          item.kind === 'group' ? el('span', { class: 'muted' }, ` · ${GROUP_NAMES[item.group]}`) : null,
+          item.kind === 'book' ? el('span', { class: 'muted' }, ' · Book deleted on one side') : null),
+        el('div', { class: 'sides' }, pill('device'), pill('cloud')))
+    })
+    const n = entry.items.length
+    return el('section', { class: 'sync-entry' },
+      el('div', { class: 'sync-entry-head' },
+        el('span', {}, timeFmt.format(entry.at), el('span', { class: 'muted' }, ` · ${n} ${n === 1 ? 'change' : 'changes'}`)),
+        n > 1 ? el('span', { class: 'sync-all' },
+          el('button', { class: 'btn small', title: 'Switch every item of this sync to the version this device had',
+            onclick: () => choose(entry.items.filter(i => currentSide(i, snap) !== 'device'), 'device') }, 'All: device'),
+          el('button', { class: 'btn small', title: "Switch every item of this sync to the cloud's version",
+            onclick: () => choose(entry.items.filter(i => currentSide(i, snap) !== 'cloud'), 'cloud') }, 'All: cloud')) : null),
+      el('ul', {}, rows))
+  }))
 }
 
 function bindCloud() {
@@ -133,8 +230,11 @@ function bindCloud() {
     if (phase === 'off' && drive.isConfigured()) run(sync.connect().then(() => toast('Connected. Your library is syncing.')))
     else if (phase === 'off') { syncPanel(); reader.togglePanel('#settings-panel'); $('#cloud-section').scrollIntoView({ block: 'nearest' }) }
     else if (phase === 'auth') run(sync.reconnect())
-    else run(sync.syncNow())
+    else { reader.togglePanel('#sync-panel'); renderHistory() }
   }
+  $('#sync-panel-now').onclick = () => run(drive.hasToken() ? sync.syncNow() : sync.reconnect())
+  addEventListener('sync-history', () => renderHistory())
+  addEventListener('library-synced', () => renderHistory())
   $('#cloud-connect').onclick = () => run(sync.connect().then(() => toast('Connected. Your library is syncing.')))
   $('#cloud-sync').onclick = () => run(drive.hasToken() ? sync.syncNow() : sync.reconnect())
   $('#cloud-disconnect').onclick = async () => {

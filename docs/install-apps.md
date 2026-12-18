@@ -31,7 +31,9 @@ submission later. Ignore them for now.)
 3. Open barbLib from the app drawer.
 
 The app opens barbLib full-screen once `https://davfli.github.io/.well-known/assetlinks.json`
-is online. Until then it shows a thin address bar at the top; everything works anyway.
+is online. Until then it shows a thin address bar at the top; everything works anyway,
+and while a book is open barbLib goes fullscreen, which hides that bar
+(Settings → *Fullscreen while reading*).
 
 **Alternative without the APK:** open the link in Chrome → ⋮ → **Install app**.
 

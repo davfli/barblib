@@ -47,5 +47,6 @@ export function createFakeDrive() {
       return this.upload({ blob: new Blob([JSON.stringify(obj)], { type: 'application/json' }), name, parentId, fileId })
     },
     async trash(fid) { const f = files.get(fid); if (f) f.trashed = true },
+    async untrash(fid) { const f = files.get(fid); if (f) f.trashed = false },
   }
 }

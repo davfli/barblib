@@ -251,8 +251,16 @@ export default {
       raf = requestAnimationFrame(() => {
         const f = fraction()
         onRelocate({ fraction: f, label: `${Math.round(f * 100)}%`, chapter: pathLabel.textContent,
-          position: { scroll: body.scrollTop, fraction: f } })
+          position: { scroll: body.scrollTop, fraction: f, height: body.scrollHeight } })
       })
+    }
+    // positions sync between devices: pixels only fit the same layout (screen width,
+    // text size), elsewhere go by how far through the file it was
+    const scrollFor = pos => {
+      if (!pos) return 0
+      const max = body.scrollHeight - body.clientHeight
+      if (pos.fraction == null || !pos.height || Math.abs(pos.height - body.scrollHeight) < 2) return pos.scroll ?? 0
+      return Math.round(pos.fraction * Math.max(0, max))
     }
     body.addEventListener('scroll', report, { passive: true })
 
@@ -275,13 +283,15 @@ export default {
       next: () => body.scrollBy({ top: body.clientHeight * 0.9 }),
       goTo: href => reveal(JSON.parse(href)),
       goToFraction: f => { body.scrollTop = f * (body.scrollHeight - body.clientHeight) },
-      goToPosition: pos => { if (raw) toggleRaw(); body.scrollTop = pos?.scroll ?? 0 },
-      samePosition: (a, b) => a && b && Math.abs((a.scroll ?? 0) - (b.scroll ?? 0)) < 24,
+      goToPosition: pos => { if (raw) toggleRaw(); body.scrollTop = scrollFor(pos) },
+      samePosition: (a, b) => !!a && !!b && (a.height && b.height && Math.abs(a.height - b.height) >= 2
+        ? Math.abs((a.fraction ?? 0) - (b.fraction ?? 0)) < 0.003
+        : Math.abs((a.scroll ?? 0) - (b.scroll ?? 0)) < 24),
       applySettings(s) { root.style.setProperty('--json-scale', s.fontSize / 100) },
       destroy() { root.remove() },
     }
     session.applySettings(settings)
-    if (position?.scroll) requestAnimationFrame(() => { body.scrollTop = position.scroll; report() })
+    if (position?.scroll || position?.fraction) requestAnimationFrame(() => { body.scrollTop = scrollFor(position); report() })
     else report()
     return session
   },

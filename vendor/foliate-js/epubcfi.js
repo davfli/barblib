@@ -285,15 +285,29 @@ const nodeToParts = (node, offset, filter) => {
         .filter(x => x.index !== -1)
 }
 
-export const fromRange = (range, filter) => {
-    const { startContainer, startOffset, endContainer, endOffset } = range
+// barbLib: elements marked data-bl (bionic reading's bold word starts) are
+// added by the app, not the book. Skip them so CFIs (saved positions,
+// bookmarks) stay the same whether bionic reading is on or off.
+const appFilter = node => node.nodeType === 1 && node.hasAttribute('data-bl')
+    ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
+
+// a range boundary set on such an element itself moves into its text
+const intoText = (node, offset) => {
+    if (node?.nodeType !== 1 || !node.hasAttribute('data-bl') || !node.firstChild) return [node, offset]
+    const text = node.firstChild
+    return [text, offset ? text.nodeValue.length : 0]
+}
+
+export const fromRange = (range, filter = appFilter) => {
+    const [startContainer, startOffset] = intoText(range.startContainer, range.startOffset)
+    const [endContainer, endOffset] = intoText(range.endContainer, range.endOffset)
     const start = nodeToParts(startContainer, startOffset, filter)
     if (range.collapsed) return toString([start])
     const end = nodeToParts(endContainer, endOffset, filter)
     return buildRange([start], [end])
 }
 
-export const toRange = (doc, parts, filter) => {
+export const toRange = (doc, parts, filter = appFilter) => {
     const startParts = collapse(parts)
     const endParts = collapse(parts, true)
 

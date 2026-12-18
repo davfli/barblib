@@ -33,6 +33,9 @@ device: tap **☁ Connect** in the library bar.
   last change.
 - The cloud icon in the library bar shows status: green synced, orange syncing,
   yellow tap to reconnect (Google sign-ins last about an hour), red error.
+- **Sync history:** click the cloud icon. When a sync replaces something (a position,
+  bookmarks, notes, title/folder, a deletion, the general notes), both versions of the
+  last 10 syncs are kept there; tap the other one to switch back, and it syncs out.
 
 ## Formats
 
@@ -55,8 +58,10 @@ with *This book* and *General* notebooks, insert location, quote selection; keys
 ← → PgUp PgDn Space, T contents, B bookmark, N notes, F fullscreen, Esc back; tap zones.
 
 **Comfort:** Day and Bedtime profiles (theme, warm light, dimming), automatic bedtime
-schedule, Light/Sepia/Dark/Night themes (also for PDFs), fonts, size, line spacing, line
-width, justify, pages or scroll, keep screen on.
+schedule, Light/Sepia/Dark/Night themes (also for PDFs), fonts, size, line spacing,
+bionic reading (bold word starts: light/normal/strong), line width, justify, pages or
+scroll, keep screen on, fullscreen while reading (on by default on phones/tablets: hides
+the white browser/app bar at the top).
 
 ## Releasing an update
 
@@ -96,6 +101,8 @@ js/library.js                IndexedDB storage (with change times for sync)
 js/cloud/drive.js            Google Drive client (sign-in, upload, download)
 js/cloud/sync.js             sync engine
 js/cloud/merge.js            merge rules (pure, tested)
+js/cloud/history.js          sync history: what a sync replaced (pure)
+js/bionic.js                 bionic reading (bold word starts)
 js/config.js                 Google client ID
 js/version.js, version.json  version (bumped by tools/release.py)
 js/formats/*.js              one file per format

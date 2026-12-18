@@ -18,7 +18,29 @@ export const isOpen = () => !!current?.session
 export const session = () => current?.session
 
 // ---------------- open / close ----------------
+// ---------------- automatic fullscreen ----------------
+// Hides the browser's / Android app's top bar (white, bright at night) while reading.
+// Browsers only allow it right after a tap or key press: on opening a book, and again
+// on the next tap if the system left fullscreen (e.g. after switching apps).
+let autoFs = false   // we entered fullscreen ourselves (so we also leave it)
+function enterReadingFullscreen() {
+  if (!S.settings.autoFullscreen || !document.fullscreenEnabled || document.fullscreenElement) return
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => { autoFs = true }).catch(() => {})
+}
+function leaveReadingFullscreen() {
+  if (autoFs && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  autoFs = false
+}
+/** The setting was switched (a tap, so fullscreen is allowed now). */
+export function autoFullscreenChanged() {
+  if (!current) return
+  if (S.settings.autoFullscreen) enterReadingFullscreen()
+  else leaveReadingFullscreen()
+}
+
 export async function openBook(id) {
+  enterReadingFullscreen()   // first: still inside the tap that opened the book
   let book = await lib.getBook(id)
   if (!book) { toast('That book is no longer in the library'); onClosed(); return }
   const handler = getHandler(book.handler)
@@ -35,7 +57,8 @@ export async function openBook(id) {
   $('#progress-label').textContent = ''
   $('#progress').value = book.progress || 0
 
-  const state = { id, handler, session: null, saveTimer: null, info: null, bookmarks: book.bookmarks ?? [] }
+  const state = { id, handler, session: null, saveTimer: null, info: null, bookmarks: book.bookmarks ?? [],
+    saved: book.position ?? null }
   current = state
   try {
     if (book.local === false) {
@@ -92,9 +115,9 @@ export async function openBook(id) {
 
 export function closeReader({ silent = false } = {}) {
   if (!current) return
-  const { session, saveTimer, id, info } = current
+  const { session, saveTimer } = current
   clearTimeout(saveTimer)
-  if (info) lib.updateBook(id, { position: info.position, progress: info.fraction })
+  savePosition(current)
   try { session?.destroy() } catch (e) { console.warn(e) }
   current = null
   S.setReading(false)
@@ -104,7 +127,7 @@ export function closeReader({ silent = false } = {}) {
   $('#stage').replaceChildren()
   $('#stage').className = 'stage'
   document.title = 'barbLib'
-  if (!silent) { showScreen('library'); onClosed() }
+  if (!silent) { leaveReadingFullscreen(); showScreen('library'); onClosed() }
 }
 
 function showScreen(name) {
@@ -121,8 +144,34 @@ function onRelocate(state, info) {
   highlightToc()
   updateBookmarkButton()
   clearTimeout(state.saveTimer)
-  state.saveTimer = setTimeout(() =>
-    lib.updateBook(state.id, { position: info.position, progress: info.fraction }), 400)
+  state.saveTimer = setTimeout(() => savePosition(state), 400)
+}
+
+/**
+ * Same spot? Opening a book reports the position it opened at. Saving that again
+ * would stamp it as a new change, and an old position on this device would then
+ * win the next sync over newer reading elsewhere. So only real moves are saved.
+ */
+function samePlace(session, a, b) {
+  if (!a || !b) return false
+  if (a.cfi || b.cfi) return a.cfi === b.cfi
+  if (session?.samePosition?.(a, b)) return true
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function savePosition(state) {
+  const { info } = state
+  if (!info?.position || samePlace(state.session, state.saved, info.position)) return
+  state.saved = info.position
+  lib.updateBook(state.id, { position: info.position, progress: info.fraction })
+}
+
+/** The open book's position was changed elsewhere (sync history): go there. */
+export function moveTo(id, position) {
+  if (current?.id !== id || !current.session || !position) return
+  clearTimeout(current.saveTimer)
+  current.saved = position
+  current.session.goToPosition?.(position)
 }
 
 // ---------------- bookmarks ----------------
@@ -231,6 +280,7 @@ function showTab(name) {
 export function closePanels() {
   $('#toc-panel').classList.remove('show')
   $('#settings-panel').classList.remove('show')
+  $('#sync-panel')?.classList.remove('show')
   $('#scrim').classList.remove('show')
 }
 export function togglePanel(id, tab) {
@@ -273,6 +323,11 @@ export function initReader({ onClose }) {
   stage.addEventListener('stage-tap', e => onTap(e.detail.x))
   stage.addEventListener('click', e => { if (e.target.closest('.img-view')) onTap(e.clientX) })
   stage.addEventListener('toast', e => toast(e.detail))
+
+  // back into fullscreen on the next tap if the system dropped it (app switch, rotation…)
+  const refullscreen = () => { if (current) enterReadingFullscreen() }
+  $('#reader').addEventListener('pointerup', refullscreen)
+  stage.addEventListener('stage-tap', refullscreen)
 
   S.onChange(s => current?.session?.applySettings(s))
 
