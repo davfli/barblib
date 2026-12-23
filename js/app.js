@@ -10,6 +10,7 @@ import { VERSION } from './version.js'
 import { el } from './util.js'
 import { currentSide } from './cloud/history.js'
 import { listFolders } from './library.js'
+import * as exporter from './export.js'
 
 const $ = s => document.querySelector(s)
 
@@ -252,6 +253,26 @@ function bindCloud() {
   }
 }
 
+// ---------------- export folder ----------------
+async function renderExport() {
+  $('#export-section').hidden = !exporter.folderSupported
+  const dir = await exporter.getFolder()
+  $('#export-status').textContent = dir
+    ? `Books you export go to “${dir.name}”. Pin it to Quick access in Explorer to find it in every website's upload window.`
+    : 'A normal folder for exported books, e.g. a new folder “barbLib” in Documents. Handy for uploading them to websites.'
+  $('#export-choose').textContent = dir ? 'Change folder' : 'Choose folder'
+  $('#export-all').hidden = $('#export-forget').hidden = !dir
+}
+
+function bindExport() {
+  $('#export-choose').onclick = () => exporter.chooseFolder().then(renderExport)
+    .catch(e => { if (e.name !== 'AbortError') toast(e.message, 5000) })
+  $('#export-all').onclick = () => exporter.exportLibrary()
+  $('#export-forget').onclick = () => exporter.forgetFolder().then(renderExport)
+  for (const b of document.querySelectorAll('[data-action=settings]')) b.addEventListener('click', renderExport)
+  renderExport()
+}
+
 // ---------------- updates ----------------
 // Each release is cached as one complete set by the service worker (sw.js).
 // A new release installs in the background and waits; "Update now" lets it take
@@ -395,6 +416,7 @@ async function start() {
   bindPanel()
   bindGlobal()
   bindCloud()
+  bindExport()
   bindUpdates()
   syncPanel()
   await sync.init()

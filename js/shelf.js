@@ -5,6 +5,7 @@ import { el } from './util.js'
 import { icon, toast, promptDialog, confirmDialog, pickFolderDialog, showMenu } from './ui.js'
 import * as sync from './cloud/sync.js'
 import * as drive from './cloud/drive.js'
+import { showExportMenu } from './export.js'
 
 const $ = s => document.querySelector(s)
 const DRAG_TYPE = 'application/x-reader-item'
@@ -199,9 +200,10 @@ async function removeDownload(b) {
   renderShelf()
 }
 
-const bookMenu = b => [
+const bookMenu = (b, at) => [
   { label: 'Open', icon: 'open', onclick: () => openBook(b.id) },
   { label: 'Move to…', icon: 'move', onclick: () => moveItem('book', b.id) },
+  { label: 'Export…', icon: 'popout', onclick: () => showExportMenu(b, at) },
   ...(b.local === false
     ? [{ label: 'Download to this device', icon: 'download', onclick: () => downloadBook(b) }]
     : b.files?.length ? [{ label: 'Remove download (keep in cloud)', icon: 'cloudOff', onclick: () => removeDownload(b) }] : []),
@@ -308,7 +310,7 @@ function bookTile(b, showPath) {
   const node = el('li', { class: `item book${isList ? ' row' : ''}`, tabindex: '0', title: b.title,
     onclick: () => openBook(b.id),
     onkeydown: e => { if (e.key === 'Enter') openBook(b.id) },
-    oncontextmenu: e => { e.preventDefault(); showMenu(bookMenu(b), { x: e.clientX, y: e.clientY }) } },
+    oncontextmenu: e => { e.preventDefault(); const at = { x: e.clientX, y: e.clientY }; showMenu(bookMenu(b, at), at) } },
   isList
     ? [el('div', { class: 'row-icon' }, coverEl(b, true)),
        el('div', { class: 'row-main' }, el('div', { class: 'row-name' }, b.title),
@@ -321,7 +323,7 @@ function bookTile(b, showPath) {
          b.author || where ? el('div', { class: 'book-author' }, [b.author, where].filter(Boolean).join(' · ')) : null,
          el('div', { class: 'book-progress' }, el('div', { style: `width:${pct}%` })))],
   el('button', { class: 'more', title: 'More', 'aria-label': `More actions for ${b.title}`,
-    onclick: e => { e.stopPropagation(); showMenu(bookMenu(b), e.currentTarget) } }, icon('more')))
+    onclick: e => { e.stopPropagation(); showMenu(bookMenu(b, e.currentTarget), e.currentTarget) } }, icon('more')))
   makeDraggable(node, 'book', b.id)
   return node
 }

@@ -53,6 +53,11 @@ Not supported: KFX and DRM-protected Kindle files. Convert them to EPUB with Cal
 onto folders or breadcrumbs (phones: ⋯ → Move to…); import files or whole folders
 (sub-folders kept); drop files/folders on the window; images in one folder become one set.
 
+**Export:** ⋯ → Export… saves the original file, the text as Markdown (EPUB, Kindle, FB2;
+long books are split for tools like NotebookLM) or the notes. In Chrome/Edge on a computer,
+Settings → Export folder keeps exports in a normal folder: pin it to Quick access in
+Explorer and it is there in every website's upload window.
+
 **Reading:** remembers your position; contents; bookmarks (B); floating notes window (N),
 with *This book* and *General* notebooks, insert location, quote selection; keys
 ← → PgUp PgDn Space, T contents, B bookmark, N notes, F fullscreen, Esc back; tap zones.

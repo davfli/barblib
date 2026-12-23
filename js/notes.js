@@ -5,6 +5,7 @@ import * as lib from './library.js'
 import { el } from './util.js'
 import { icon, toast, showMenu } from './ui.js'
 import * as S from './settings.js'
+import { showNotesExportMenu } from './export.js'
 
 const UI_KEY = 'reader.notesUI'
 let ui = { open: false, collapsed: false, x: null, y: null, w: 340, h: 300, tab: 'book' }
@@ -16,7 +17,7 @@ let book = null          // { id, title, getContext(): { label, chapter, selecti
 let loadedKey = null     // which notebook the textarea shows: 'general' | book id
 let saveTimer = null
 let ext = null           // { win, kind: 'pip' | 'window' } while notes live in their own window
-let head, popBtn, dockBtn, collapseBtn
+let head, exportBtn, popBtn, dockBtn, collapseBtn
 
 export function initNotes() {
   textarea = el('textarea', { class: 'notes-text', placeholder: 'Write anything…', spellcheck: 'true',
@@ -29,6 +30,8 @@ export function initNotes() {
       icon('pin'), 'Location'),
     el('button', { class: 'chip', title: 'Insert the text you selected in the book', onclick: insertQuote },
       icon('quote'), 'Quote selection'))
+  exportBtn = el('button', { class: 'chip', title: 'Copy these notes or save them as a file', onclick: exportNotes },
+    icon('download'), 'Export')
   popBtn = el('button', { class: 'icon-btn sm hide-sm', title: 'Pop out of barbLib (also: right-click)', 'aria-label': 'Pop out notes',
     onclick: e => showMenu(popMenu(), e.currentTarget) }, icon('popout'))
   dockBtn = el('button', { class: 'icon-btn sm', title: 'Put back into barbLib', 'aria-label': 'Put notes back into barbLib',
@@ -43,7 +46,7 @@ export function initNotes() {
     head,
     el('div', { class: 'notes-body' }, textarea,
       linkBar = el('div', { class: 'notes-links', hidden: true, 'aria-label': 'Jump to a place in the book' }),
-      el('div', { class: 'notes-foot' }, bookActions, status)))
+      el('div', { class: 'notes-foot' }, bookActions, exportBtn, status)))
   document.body.append(panel)
 
   // Ctrl/Cmd+click on a 📍 line jumps to that place in the book
@@ -197,6 +200,7 @@ export async function popOut(kind) {
   panel.classList.remove('sheet', 'dragging')
   d.body.append(panel)
   popBtn.hidden = true
+  exportBtn.hidden = true   // its menu would open in the main window
   dockBtn.hidden = false
   collapseBtn.hidden = true
   win.addEventListener('pagehide', () => { if (ext?.win === win) dock() })
@@ -212,6 +216,7 @@ export function dock() {
   panel.classList.remove('external')
   document.body.append(panel)
   popBtn.hidden = false
+  exportBtn.hidden = false
   dockBtn.hidden = true
   collapseBtn.hidden = false
   applyCollapse()
@@ -311,6 +316,13 @@ function renderLinks() {
   linkBar.replaceChildren(...found.map(([, id, label]) => el('button', {
     class: 'link-chip', title: 'Jump to this place', onclick: () => jump(id),
   }, icon('pin'), (label || 'Place').trim().slice(0, 40))))
+}
+
+// ---------------- export ----------------
+async function exportNotes(e) {
+  const at = e.currentTarget, text = textarea.value
+  const rec = loadedKey === 'general' ? null : await lib.getBook(loadedKey)
+  showNotesExportMenu(rec ?? { title: 'barbLib notes' }, text, at)
 }
 
 // ---------------- inserting ----------------
