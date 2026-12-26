@@ -20,7 +20,7 @@ function syncPanel() {
   const caps = reader.session()?.capabilities ?? []
   for (const row of document.querySelectorAll('#settings-panel [data-needs]'))
     row.hidden = !caps.includes(row.dataset.needs)
-  $('#text-section').hidden = !['fontSize', 'typography', 'flow', 'fit'].some(c => caps.includes(c))
+  $('#text-section').hidden = !['fontSize', 'typography', 'flow', 'pageView', 'fit'].some(c => caps.includes(c))
   for (const seg of document.querySelectorAll('#settings-panel .seg[data-setting]'))
     for (const b of seg.children) b.classList.toggle('on', String(s[seg.dataset.setting]) === b.dataset.value)
   $('#font-size-val').textContent = `${s.fontSize}%`

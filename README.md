@@ -62,6 +62,12 @@ Explorer and it is there in every website's upload window.
 with *This book* and *General* notebooks, insert location, quote selection; keys
 ← → PgUp PgDn Space, T contents, B bookmark, N notes, F fullscreen, Esc back; tap zones.
 
+**Zoom mode (PDF, comics, fixed-layout books):** magnifier in the bottom bar, Z, or
+Settings > Layout > Zoom. Fits the text block (or one of two columns) to the screen and
+keeps the zoom from page to page; remembered per book on each device. Drag to pan, pinch
+or Ctrl+wheel to zoom, bottom buttons turn pages, tap the page number to jump. Edge taps
+and PgUp/PgDn move by one screen: down, then the next column, then the next page.
+
 **Comfort:** Day and Bedtime profiles (theme, warm light, dimming), automatic bedtime
 schedule, Light/Sepia/Dark/Night themes (also for PDFs), fonts, size, line spacing,
 bionic reading (bold word starts: light/normal/strong), line width, justify, pages or
@@ -113,7 +119,7 @@ js/version.js, version.json  version (bumped by tools/release.py)
 js/formats/*.js              one file per format
 vendor/foliate-js            ebook engine (MIT), includes pdf.js (Apache-2.0) with its JBIG2/JPEG 2000
                              decoders; barbLib changes in pdf.js: decoder paths, background
-                             pre-rendering of nearby pages (marked "barbLib:")
+                             pre-rendering of nearby pages (marked "barbLib:"); zoom mode in fixed-layout.js
 sw.js, manifest.webmanifest  offline + install
 tests/fake-drive.js          in-memory Drive for testing sync
 docs/                        setup guides

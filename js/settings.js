@@ -16,6 +16,7 @@ const DEFAULTS = {
   bionicStrength: 'normal', // light | normal | strong
   flow: 'paginated',
   fit: 'contain',
+  pageView: 'fit',        // fit | zoom  (PDF, comics: whole page, or zoomed and scrollable)
   wakeLock: false,
   // phones/tablets: hide the browser/app bars while a book is open
   autoFullscreen: (() => { try { return matchMedia('(pointer: coarse)').matches } catch { return false } })(),

@@ -105,7 +105,15 @@
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
     <input id="progress" type="range" min="0" max="1" step="any" value="0" aria-label="Position in book">
-    <span id="progress-label" class="progress-label"></span>
+    <div id="zoom-controls" class="zoom-controls" role="group" aria-label="Zoom" hidden>
+      <button id="zoom-out" class="icon-btn" title="Smaller (−)" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="zoom-level" class="zoom-level" title="Zoom options">100%</button>
+      <button id="zoom-in" class="icon-btn" title="Bigger (+)" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <button id="progress-label" class="progress-label" disabled></button>
+    <button id="zoom-btn" class="icon-btn" title="Zoom mode (Z)" aria-label="Zoom mode" hidden>
+      <svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6M11 8v6"/></svg>
+    </button>
     <button id="next-btn" class="icon-btn" title="Next (→)" aria-label="Next page">
       <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
     </button>
@@ -221,6 +229,14 @@
         <button data-value="paginated">Pages</button>
         <button data-value="scrolled">Scroll</button>
       </div>
+    </div>
+    <div class="setting" data-needs="pageView">
+      <label>Layout</label>
+      <div class="seg" data-setting="pageView">
+        <button data-value="fit">Pages</button>
+        <button data-value="zoom">Zoom</button>
+      </div>
+      <p class="hint">Zoom fills the screen with the text. Drag to move around, turn pages with the buttons at the bottom.</p>
     </div>
     <div class="setting" data-needs="fit">
       <label>Image fit</label>

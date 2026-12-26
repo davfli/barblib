@@ -546,3 +546,21 @@ html.eink .seg button.on { background: var(--fg); color: var(--bg); box-shadow: 
 html.eink .book-progress > div, html.eink #progress { accent-color: var(--fg); }
 html.eink .link-chip, html.eink .chip { border-color: var(--fg); background: var(--surface); }
 html.eink .toast { border: 2px solid var(--bg); }
+
+/* ================= zoom mode (PDF, comics) ================= */
+.zoom-controls { display: flex; align-items: center; flex: none; }
+.zoom-level { border: 0; background: none; min-width: 52px; height: 40px; padding: 0 4px; border-radius: 10px;
+  cursor: pointer; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.zoom-level:hover, button.progress-label:not(:disabled):hover { background: var(--surface-2); }
+button.progress-label { border: 0; background: none; padding: 8px 4px; border-radius: 8px; font-family: inherit; }
+button.progress-label:not(:disabled) { cursor: pointer; }
+#reader.zoomed .nav-bar { justify-content: space-between; }
+#reader.zoomed #prev-btn, #reader.zoomed #next-btn { width: 56px; height: 44px; border: 1.5px solid var(--line); }
+/* the page buttons live in the bottom bar: keep it when the bars are hidden */
+#reader.zoomed.immersive .nav-bar { display: flex; }
+@media (max-width: 640px) {
+  .nav-bar { gap: 6px; }
+  #reader.zoomed #progress { display: none; }
+  #reader.zoomed .progress-label { min-width: 0; text-align: center; }
+}
+html.eink #reader.zoomed #prev-btn, html.eink #reader.zoomed #next-btn { border-color: var(--fg); }

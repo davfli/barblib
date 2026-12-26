@@ -32,7 +32,8 @@ const getViewport = (doc, viewport) => {
 export class FixedLayout extends HTMLElement {
     static observedAttributes = ['zoom']
     #root = this.attachShadow({ mode: 'closed' })
-    #observer = new ResizeObserver(() => this.#render())
+    #observer = new ResizeObserver(() => this.#factor
+        ? this.#holding(() => this.#render()) : this.#render())
     #spreads
     #index = -1
     defaultViewport
@@ -43,6 +44,15 @@ export class FixedLayout extends HTMLElement {
     #center
     #side
     #zoom
+    // barbLib zoom mode: one page at a time, #factor x the width of the screen,
+    // freely scrollable; null = normal mode (whole page / spread on screen)
+    #factor = null
+    #keepX = 0            // horizontal position to reopen the next page at (0..1 of the page)
+    openAtEnd = false     // next page opens at its bottom (paging backwards by screens)
+    getTextBox = null     // async index => { left, right } (0..1): where the text sits, or null
+    fitText = false       // line the text block up with the screen on every page
+    #box = null           // text box of the page on screen
+    #jumped = false       // moved on to another column of this page
     constructor() {
         super()
 
@@ -55,6 +65,12 @@ export class FixedLayout extends HTMLElement {
             justify-content: center;
             align-items: center;
             overflow: auto;
+        }
+        :host([data-zoomed]) {
+            touch-action: pan-x pan-y;
+            justify-content: flex-start; /* centered = left edge unreachable */
+            overflow-y: scroll;
+            scrollbar-gutter: stable;
         }`)
 
         this.#observer.observe(this)
@@ -115,7 +131,9 @@ export class FixedLayout extends HTMLElement {
         const blankWidth = left.width ?? right.width ?? 0
         const blankHeight = left.height ?? right.height ?? 0
 
-        const scale = typeof this.#zoom === 'number' && !isNaN(this.#zoom)
+        const scale = this.#factor
+            ? (this.clientWidth || width) / (target.width ?? blankWidth) * this.#factor
+            : typeof this.#zoom === 'number' && !isNaN(this.#zoom)
             ? this.#zoom
             : (this.#zoom === 'fit-width'
                 ? (portrait || this.#center
@@ -135,7 +153,12 @@ export class FixedLayout extends HTMLElement {
         const transform = frame => {
             let { element, iframe, width, height, blank, onZoom } = frame
             if (!iframe) return
-            if (onZoom) onZoom({ doc: frame.iframe.contentDocument, scale })
+            // barbLib: only redraw when the size really changed
+            const drawn = `${scale}@${devicePixelRatio}`
+            if (onZoom && frame.drawn !== drawn) {
+                frame.drawn = drawn
+                onZoom({ doc: frame.iframe.contentDocument, scale })
+            }
             const iframeScale = onZoom ? scale : 1
             Object.assign(iframe.style, {
                 width: `${width * iframeScale}px`,
@@ -151,6 +174,8 @@ export class FixedLayout extends HTMLElement {
                 display: 'block',
                 flexShrink: '0',
                 marginBlock: 'auto',
+                // centers a page narrower than the screen
+                marginInline: this.#factor ? 'auto' : '',
             })
             if (portrait && frame !== target) {
                 element.style.display = 'none'
@@ -163,15 +188,20 @@ export class FixedLayout extends HTMLElement {
             transform(right)
         }
     }
-    async #showSpread({ left, right, center, side }) {
+    async #showSpread({ left, right, center, side, atEnd }) {
+        this.#rememberX()
         this.#root.replaceChildren()
         this.#left = null
         this.#right = null
         this.#center = null
         if (center) {
-            this.#center = await this.#createFrame(center)
+            const [frame, box] = await Promise.all([this.#createFrame(center),
+                this.#factor ? this.getTextBox?.(center.index) : null])
+            this.#center = frame
+            this.#box = box ?? null
             this.#side = 'center'
             this.#render()
+            if (this.#factor) this.#place(atEnd)
         } else {
             this.#left = await this.#createFrame(left)
             this.#right = await this.#createFrame(right)
@@ -198,8 +228,115 @@ export class FixedLayout extends HTMLElement {
             return true
         }
     }
+    // ---------------- barbLib: zoom mode ----------------
+    get zoomFactor() { return this.#factor }
+    get #page() { return this.#center?.element }
+    /** Switch zoom mode on (factor: 1 = page as wide as the screen) or off (null). */
+    async setZoomMode(factor) {
+        const was = this.#factor
+        const index = this.#index < 0 ? -1 : this.index
+        this.#factor = factor || null
+        this.toggleAttribute('data-zoomed', !!this.#factor)
+        if (!!was === !!this.#factor) return this.zoomTo(factor)
+        this.#openX = null
+        this.#keepX = 0
+        this.#makeSpreads()
+        this.#index = -1
+        if (index >= 0) await this.goTo({ index })
+    }
+    /** Change the zoom; the spot at x/y (screen coordinates) stays where it is. */
+    zoomTo(factor, at) {
+        if (!this.#factor || !factor) return
+        this.#holding(() => { this.#factor = factor; this.#render() }, at)
+        this.#openX = null
+    }
+    /** Live preview while pinching (null ends it). */
+    pinch(ratio, at) {
+        const page = this.#page
+        if (!page) return
+        if (ratio == null) { page.style.transform = ''; return }
+        const r = page.getBoundingClientRect()
+        if (!page.style.transform)
+            page.style.transformOrigin = `${at.x - r.left}px ${at.y - r.top}px`
+        page.style.transform = `scale(${ratio})`
+    }
+    #holding(change, at) {
+        const page = this.#page
+        if (!page) return change()
+        const host = this.getBoundingClientRect()
+        // without a pinch point: hold the left edge, where the lines start
+        const { x, y } = at ?? { x: host.left + this.clientWidth * 0.02, y: host.top + 1 }
+        const a = page.getBoundingClientRect()
+        const u = (x - a.left) / (a.width || 1), v = (y - a.top) / (a.height || 1)
+        change()
+        const b = page.getBoundingClientRect()
+        this.scrollBy({ left: b.left + u * b.width - x, top: b.top + v * b.height - y, behavior: 'instant' })
+    }
+    #openX = null         // where this page was opened horizontally (px)
+    // Next page reopens at the same horizontal spot, unless you had moved on to
+    // another column: then it starts where this page started.
+    #rememberX() {
+        const w = this.#page?.offsetWidth
+        if (!this.#factor || !w) return
+        const moved = this.#openX != null
+            && Math.abs(this.scrollLeft - this.#openX) > this.clientWidth * 0.35
+        this.#keepX = (moved ? this.#openX : this.scrollLeft) / w
+    }
+    /** Line the text block of the current page up with the screen again. */
+    alignText() {
+        if (!this.#page || !this.#box) return
+        const top = this.scrollTop
+        this.#place()
+        this.scrollTop = top
+    }
+    #place(atEnd) {
+        const w = this.#page.offsetWidth, screen = this.clientWidth, box = this.#box
+        let x = this.#keepX * w
+        if (this.fitText && box) {
+            const block = (box.right - box.left) * w
+            x = box.left * w - Math.max(screen * 0.015, (screen - block) / 2)
+        }
+        this.#jumped = false
+        this.scrollTo({ left: x, top: 0, behavior: 'instant' })
+        this.#openX = this.scrollLeft
+        if (atEnd) this.scrollTo({ behavior: 'instant', top: this.scrollHeight,
+            left: this.#rightX - this.scrollLeft > screen * 0.35 ? this.#rightX : this.#openX })
+    }
+    // scroll position with the right edge of the text (or page) at the right of the screen
+    get #rightX() {
+        const max = this.scrollWidth - this.clientWidth
+        if (!this.#box) return max
+        return Math.min(max, this.#box.right * this.#page.offsetWidth - this.clientWidth * 0.985)
+    }
+    /**
+     * Continue reading by one screen: down the page, then over to the next column.
+     * Returns false at the end (or start) of the page.
+     */
+    screenStep(dir) {
+        const h = this.clientHeight, w = this.clientWidth
+        const maxY = this.scrollHeight - h
+        const go = (left, top) => { this.scrollTo({ left, top, behavior: 'instant' }); return true }
+        if (dir > 0) {
+            if (this.scrollTop < maxY - 4) return go(this.scrollLeft, this.scrollTop + h * 0.9)
+            if (this.#rightX - this.scrollLeft > w * 0.35) {
+                if (!this.#jumped) this.#openX = this.scrollLeft // the next page starts here again
+                this.#jumped = true
+                return go(Math.min(this.#rightX, this.scrollLeft + w * 0.95), 0)
+            }
+        } else {
+            if (this.scrollTop > 4) return go(this.scrollLeft, this.scrollTop - h * 0.9)
+            const back = this.scrollLeft - (this.#openX ?? 0)
+            if (back > w * 0.35) return go(Math.max(this.#openX ?? 0, this.scrollLeft - w * 0.95), maxY)
+        }
+        return false
+    }
+
     open(book) {
         this.book = book
+        this.#makeSpreads()
+    }
+    #makeSpreads() {
+        const { book } = this
         const { rendition } = book
         this.spread = rendition?.spread
         this.defaultViewport = rendition?.viewport
@@ -208,7 +345,7 @@ export class FixedLayout extends HTMLElement {
         const ltr = !rtl
         this.rtl = rtl
 
-        if (rendition?.spread === 'none')
+        if (rendition?.spread === 'none' || this.#factor)
             this.#spreads = book.sections.map(section => ({ center: section }))
         else this.#spreads = book.sections.reduce((arr, section, i) => {
             const last = arr[arr.length - 1]
@@ -263,6 +400,8 @@ export class FixedLayout extends HTMLElement {
         }
     }
     async goToSpread(index, side, reason) {
+        const atEnd = this.openAtEnd
+        this.openAtEnd = false
         if (index < 0 || index > this.#spreads.length - 1) return
         if (index === this.#index) {
             this.#render(side)
@@ -273,7 +412,7 @@ export class FixedLayout extends HTMLElement {
         if (spread.center) {
             const index = this.book.sections.indexOf(spread.center)
             const src = await spread.center?.load?.()
-            await this.#showSpread({ center: { index, src } })
+            await this.#showSpread({ center: { index, src }, atEnd })
         } else {
             const indexL = this.book.sections.indexOf(spread.left)
             const indexR = this.book.sections.indexOf(spread.right)

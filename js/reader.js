@@ -5,7 +5,7 @@ import * as lib from './library.js'
 import * as S from './settings.js'
 import * as notes from './notes.js'
 import { el } from './util.js'
-import { icon, toast } from './ui.js'
+import { icon, toast, showMenu, promptDialog } from './ui.js'
 import * as sync from './cloud/sync.js'
 import * as drive from './cloud/drive.js'
 
@@ -86,6 +86,7 @@ export async function openBook(id) {
     buildToc(session, book.cover)
     renderBookmarks()
     updateBookmarkButton()
+    updateZoomBar()
     document.dispatchEvent(new CustomEvent('reader-session'))
     S.setReading(true)
     notes.setBook({
@@ -120,6 +121,7 @@ export function closeReader({ silent = false } = {}) {
   savePosition(current)
   try { session?.destroy() } catch (e) { console.warn(e) }
   current = null
+  updateZoomBar()
   S.setReading(false)
   notes.setBook(null)
   closePanels()
@@ -157,6 +159,41 @@ function samePlace(session, a, b) {
   if (a.cfi || b.cfi) return a.cfi === b.cfi
   if (session?.samePosition?.(a, b)) return true
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+// ---------------- zoom mode ----------------
+const zoomed = () => !!current?.session?.zoom?.on
+
+function updateZoomBar() {
+  const { session } = current ?? {}
+  const zoom = session?.zoom
+  $('#reader').classList.toggle('zoomed', !!zoom?.on)
+  $('#zoom-btn').hidden = !zoom || zoom.on
+  $('#zoom-controls').hidden = !zoom?.on
+  if (zoom?.on) $('#zoom-level').textContent = `${Math.round(zoom.factor * 100)}%`
+  const label = $('#progress-label')
+  label.disabled = !session?.pageCount
+  label.title = session?.pageCount ? 'Go to page…' : ''
+}
+
+async function askPage() {
+  const s = current?.session
+  if (!s?.pageCount) return
+  const n = parseInt(await promptDialog({ title: `Go to page (1–${s.pageCount})`, okLabel: 'Go' }), 10)
+  if (n && current?.session === s) s.goToPage(n)
+}
+
+function zoomMenu() {
+  const { zoom } = current.session
+  const tick = on => on ? 'check' : null
+  const near = z => typeof zoom.kind === 'number' && Math.abs(zoom.factor - z) < 0.01
+  showMenu([
+    { label: 'Text width', icon: tick(zoom.kind === 'text') ?? 'textWidth', onclick: () => zoom.set('text') },
+    { label: 'Column width (2 columns)', icon: tick(zoom.kind === 'column') ?? 'columns', onclick: () => zoom.set('column') },
+    { label: 'Page width', icon: tick(near(1)) ?? 'page', onclick: () => zoom.set(1) },
+    ...[1.5, 2, 3].map(z => ({ label: `${z * 100}%`, icon: tick(near(z)) ?? 'zoom', onclick: () => zoom.set(z) })),
+    { label: 'Leave zoom mode', icon: 'close', onclick: () => S.set('pageView', 'fit') },
+  ], $('#zoom-level'))
 }
 
 function savePosition(state) {
@@ -304,6 +341,12 @@ export function initReader({ onClose }) {
   $('#scrim').onclick = closePanels
   $('#prev-btn').onclick = () => current?.session?.prev()
   $('#next-btn').onclick = () => current?.session?.next()
+  $('#zoom-btn').onclick = () => S.set('pageView', 'zoom')
+  $('#zoom-out').onclick = () => current?.session?.zoom?.step(-1)
+  $('#zoom-in').onclick = () => current?.session?.zoom?.step(1)
+  $('#zoom-level').onclick = zoomMenu
+  $('#progress-label').onclick = askPage
+  $('#stage').addEventListener('zoom-change', updateZoomBar)
   for (const t of document.querySelectorAll('.drawer-tabs button')) t.onclick = () => showTab(t.dataset.tab)
 
   const slider = $('#progress')
@@ -316,6 +359,13 @@ export function initReader({ onClose }) {
     const r = stage.getBoundingClientRect()
     const rel = (x - r.left) / r.width
     const side = S.einkActive() ? 0.4 : 0.3   // E Ink: bigger page-turn areas
+    if (zoomed()) {
+      // zoom mode: the edges move on by one screen, only the buttons skip to a page
+      if (rel < side) current.session.screenStep(-1)
+      else if (rel > 1 - side) current.session.screenStep(1)
+      else $('#reader').classList.toggle('immersive')
+      return
+    }
     if (rel < side) current?.session?.prev()
     else if (rel > 1 - side) current?.session?.next()
     else $('#reader').classList.toggle('immersive')
@@ -336,8 +386,13 @@ export function initReader({ onClose }) {
     if (e.target.matches?.('input, textarea, select, [contenteditable]')) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
     switch (e.key) {
-      case 'ArrowLeft': case 'PageUp': current.session.prev(); break
-      case 'ArrowRight': case 'PageDown': case ' ': current.session.next(); break
+      case 'ArrowLeft': current.session.prev(); break
+      case 'ArrowRight': current.session.next(); break
+      case 'PageUp': (current.session.screenStep ?? (() => current.session.prev()))(-1); break
+      case 'PageDown': case ' ': (current.session.screenStep ?? (() => current.session.next()))(1); break
+      case 'z': if (!current.session.zoom) return; S.set('pageView', zoomed() ? 'fit' : 'zoom'); break
+      case '+': case '=': if (!zoomed()) return; current.session.zoom.step(1); break
+      case '-': if (!zoomed()) return; current.session.zoom.step(-1); break
       case 'ArrowDown': (current.session.lineScroll ?? (d => current.session.next()))(1); break
       case 'ArrowUp': (current.session.lineScroll ?? (d => current.session.prev()))(-1); break
       case 'Escape':
